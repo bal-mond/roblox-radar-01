@@ -4,10 +4,10 @@
 [![make.fun rank](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/bal-mond/roblox-radar-01/rank.svg)](https://make.fun/c/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
 [![make.fun reward](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/bal-mond/roblox-radar-01/reward.svg)](https://make.fun/c/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
 
-A Python 3.13 (standard library only) program that reads one Roblox game
-snapshot from `/input/<id>.in` and writes a ranked shortlist of the games
-under 25,000 visits most likely to pass 100,000 visits within the next
-30 days to `/output/<id>.out` as `{"ranked": ["g123", ...]}`.
+A Python 3.13 program (standard library only) that reads one Roblox game
+snapshot from `/input/<id>.in` and writes the games under 25,000 visits
+most likely to pass 100,000 visits within the next 30 days to
+`/output/<id>.out` as `{"ranked": ["g123", ...]}`.
 
 ## How it works
 
@@ -39,20 +39,23 @@ favorites, average session length and age:
 
 The 13 features are standardised within the snapshot (mean / population
 std over the eligible games) and combined with fixed weights. The first
-12 weights are the shipped fit (average of 36 leave-one-snapshot-out
-linear fits on the 12 public practice snapshots, so no single practice
-week dominates). The 13th weight is **-0.75**: the practice data say a
+12 weights are the shipped fit (average of leave-one-snapshot-out linear
+fits on the 12 public practice snapshots, so no single practice week
+dominates), with two trims of 0.5 each: coverage 1.6445 → 1.1445 and end
+momentum 2.0961 → 1.5961. Both re-count the recent level that the level,
+slope, growth and median-level features already carry, so at their
+shipped values they double-count it; trimming them raises practice
+total DCG from 9.4570 to 9.4908 and raises the leave-one-case-out total
+on 11 of 13 cases. The 13th weight is **-0.75**: the practice data say a
 game whose growth is still accelerating ranks LOWER than one that grew
 early and is now steady at a high level. A still-accelerating game is
 more often a spike about to fade; an early grower that sustained is the
 proven breakout shape. The weight was chosen by grid search and is
 stable across folds — leave-one-snapshot-out refits pick -0.75 in 9 of
-12 folds, and it sits on a plateau (-0.9 to -0.7 all give the same
-in-sample total). Adding acceleration lifts leave-one-snapshot-out total
-DCG from 5.83 to 7.25 under a ridge refit of the same procedure, and
-from 6.3–7.1 (the shipped procedure's own range) to 7.85 under a
-single-parameter leave-one-out of the weight itself. Games are ranked by
-that score, highest first, ties broken by game id for determinism.
+12 folds. Adding acceleration lifts leave-one-snapshot-out total DCG
+from 5.83 to 7.25 under a ridge refit of the same procedure. Games are
+ranked by that score, highest first, ties broken by game id for
+determinism.
 
 ### Threshold / pick-count rule (the restraint that passes quiet weeks)
 
@@ -65,8 +68,7 @@ follows the drift:
 | drift | picks |
 |---|---|
 | < -0.12 | 0 — empty list (the only passing answer when nothing breaks out) |
-| -0.12 … -0.05 | 3 |
-| -0.05 … -0.02 | 3 |
+| -0.12 … -0.02 | 3 |
 | -0.02 … +0.02 | 5 |
 | +0.02 … +0.10 | 7 |
 | > +0.10 | 10 |
@@ -79,59 +81,59 @@ snapshot) the program picks 5 and never answers empty on drift alone.
 Two pick-count settings were compared on the practice set with the shipped
 weights: the coarser map (3 / 5 / 7 / 10) passed 9/12 practice snapshots
 (p02 scored 0.38, just under the 0.4 bar); the refined map above, which
-splits the middle band at drift -0.02, passes 10/12 (p02: 0.53). Their
-leave-one-snapshot-out totals were tied (~6.6 of 12), so the refined map
-was kept for the extra practice pass and because it follows the monotone
-drift → breakout-count relationship in the data. A further change
-(7 → 10 picks in the +0.02 … +0.10 band) was tested and REJECTED: it
-flips p06 in-sample but lowers leave-one-snapshot-out total, so it is
+splits the middle band at drift -0.02, passes 10/12 (p02: 0.53). A further
+change (7 → 10 picks in the +0.02 … +0.10 band) was tested and REJECTED:
+it flips p06 in-sample but lowers leave-one-snapshot-out total, so it is
 overfitting to one week.
 
 ## Practice-set results (shipped checker, bar 0.4; example bar 1.0)
 
-13-feature model (12 shipped weights + acceleration at -0.75):
-
 | snapshot | score | result | picks |
 |---|---|---|---|
-| ex1 | 1.0000 | pass | `["g114"]` |
+| ex1 | 1.0000 | pass | 1 (1 hit, rank 1) |
 | p01 | 0.2961 | fail | 3 (1 hit, rank 2) |
 | p02 | 0.5307 | pass | 3 (2 hits) |
 | p03 | 0.7654 | pass | 3 (2 hits) |
-| p04 | 0.7227 | pass | 5 (3 hits) |
+| p04 | 0.6992 | pass | 5 (3 hits) |
 | p05 | 0.5087 | pass | 5 (2 hits) |
 | p06 | 0.3714 | fail | 7 (3 hits) |
 | p07 | 0.6281 | pass | 10 (7 hits) |
-| p08 | 0.9337 | pass | 10 (9 hits) |
-| p09 | 0.7001 | pass | 10 (7 hits) |
+| p08 | 0.9306 | pass | 10 (9 hits) |
+| p09 | 0.7606 | pass | 10 (7 hits) |
 | p10 | 1.0000 | pass | 0 (empty, nothing broke out) |
 | p11 | 1.0000 | pass | 0 (empty, nothing broke out) |
 | p12 | 1.0000 | pass | 0 (empty, nothing broke out) |
 
 11 of 13 cases pass at their bars (10 of 12 practice snapshots); total
-DCG 9.4570 of 13, up from 9.0649 for the 12-feature model (p03 0.53 →
-0.77, p04 0.62 → 0.72, p09 0.64 → 0.70; p06 0.38 → 0.37, p08 0.94 →
-0.93, both negligible). Leave-one-snapshot-out validation of the
-13-feature model scored 7.85 total DCG with 9 passes, against 6.3–7.1
-with 7–9 passes for the 12-feature procedure, so the improvement is
-not in-sample only — but the hidden set will still be harder than the
-practice set, and p01 and p06 still fail.
+DCG 9.4908 of 13, up from 9.4570 for the untrimmed weights (p09 0.70 →
+0.76 — the trim pulls breakout g91347 into the list in place of a miss;
+p04 0.72 → 0.70 and p08 0.94 → 0.93, both negligible rank swaps).
+Leave-one-snapshot-out validation of the 13-feature model scored 7.85
+total DCG with 9 passes, against 6.3–7.1 with 7–9 passes for the
+12-feature procedure, so the improvement is not in-sample only — but
+the hidden set will still be harder than the practice set, and p01 and
+p06 still fail.
 
 Known limits, stated plainly: several practice breakouts are games that
 are flat at the snapshot and only start rising inside the 30 days after
 it (e.g. p04 g11256, ~70 visits/day flat, ended at 129k); nothing in the
-snapshot predicts those, and p01's two breakouts are of that hard kind.
-A small population of "late igniters" — games with almost no visits for
-most of the 14 days and a burst only on the last day — breaks out at
-about 4x the base rate (11.5% vs 2.9%), but the burst is also common
-among non-breakouts, so no feature for it survived
+snapshot predicts those, and p01's second breakout sits at full-order
+rank 210 for exactly that reason. p06's two missed breakouts sit at
+ranks 8 and 11, just outside the 7-pick cut for its drift band, while
+widening the cut lowers the leave-one-out total — no real fix exists in
+the pick count. A small population of "late igniters" — games with
+almost no visits for most of the 14 days and a burst only on the last
+day — breaks out at about 4x the base rate (11.5% vs 2.9%), but the
+burst is also common among non-breakouts, so no feature for it survived
 leave-one-snapshot-out validation (an indicator for the pattern, and the
 last day's share of the last-7 sum, both failed to raise out-of-sample
 DCG). The acceleration feature is the one addition that did survive.
 
 ## Verification
 
-- Shipped checker formula (DCG, bar 0.4; example bar 1.0) applied to the
-  entry run grader-style on all 13 cases: see the table above.
+- Shipped checker (the kit's own `examples/reference/checker/pack/main.ts`,
+  run with node against each case's reference) applied to the entry run
+  grader-style on all 13 cases: see the table above.
 - Two runs on the same input produce byte-identical output.
 - `main.py` imports only `json`, `math`, `os`, `statistics` (stdlib);
   no network, no `eval`/`exec`, no randomness, no timestamps, no file
@@ -142,7 +144,7 @@ DCG). The acceleration feature is the one addition that did survive.
 - Note: the kit's `grade-local` could not run on this machine (it needs
   a `python3.13` binary or Docker, neither is installed here); the
   verification above runs the entry the same way the grader does and
-  scores it with the checker's exact DCG formula, which reproduces the
+  scores it with the kit's shipped checker itself, which reproduces the
   shipped 12-feature baseline table to 4 decimals.
 
 ## License
